@@ -1,179 +1,370 @@
 #!/usr/bin/env python3
-"""InntegerOS Theme Studio: desktop, greeter, splash and application appearance."""
+"""InntegerOS Theme Studio: presets, appearance controls, and custom theme mixer/forger."""
 from __future__ import annotations
 
+import json
+import re
 import shutil
 import subprocess
 import tkinter as tk
 from pathlib import Path
-from tkinter import messagebox
+from tkinter import colorchooser, filedialog, messagebox, ttk
 
 APP_NAME = "InntegerOS Theme Studio"
+REPO_DIR = Path("/home/innygr/InntegerOS")
+
 SCHEME_DIRS = (
     Path.home() / ".local/share/color-schemes",
     Path("/usr/local/share/color-schemes"),
     Path("/usr/share/color-schemes"),
 )
-APP_DIR = Path(__file__).resolve().parent
-RESOURCE_DIRS = (
-    APP_DIR / "resources",
-    Path(__file__).resolve().parents[2],
+LNF_DIRS = (
+    Path.home() / ".local/share/plasma/look-and-feel",
+    Path("/usr/share/plasma/look-and-feel"),
 )
-THEMES = (
-    ("InntegerOS", "Official violet/cyan branding",
-     ("InntegerOSLight", "InnyGrOSLight"), ("InnyGrOS", "InntegerOSDark")),
-    ("Kubuntu", "Kubuntu palette where available; Breeze fallback",
-     ("KubuntuLight", "Kubuntu", "BreezeLight"), ("KubuntuDark", "Kubuntu", "BreezeDark")),
-    ("Breeze", "KDE's classic desktop appearance",
-     ("BreezeLight",), ("BreezeDark",)),
+SDDM_DIR = Path("/usr/share/sddm/themes")
+PLYMOUTH_DIR = Path("/usr/share/plymouth/themes")
+GRUB_DIR = Path("/boot/grub/themes")
+
+PRESET_THEMES = (
+    ("InntegerOS Black Hole", "Ice-cyan singularity palette & cosmic accents",
+     ("BreezeLight",), ("InntegerOSBlackHole", "BreezeDark")),
+    ("InntegerOS Blacklight", "Neon Matrix green terminal palette",
+     ("BreezeLight",), ("InntegerOSBlacklight", "InnyGrOS", "BreezeDark")),
+    ("Breeze / Kubuntu", "Standard KDE Plasma appearance",
+     ("KubuntuLight", "BreezeLight"), ("KubuntuDark", "BreezeDark")),
 )
 
 
-def installed_scheme_ids() -> set[str]:
+def scan_schemes() -> list[str]:
     found: set[str] = set()
-    for directory in SCHEME_DIRS:
-        if directory.is_dir():
-            found.update(path.stem for path in directory.glob("*.colors"))
-    return found
+    for d in SCHEME_DIRS:
+        if d.is_dir():
+            found.update(p.stem for p in d.glob("*.colors"))
+    return sorted(found)
 
 
-def find_resource(relative: str) -> Path | None:
-    return next((root / relative for root in RESOURCE_DIRS if (root / relative).is_file()), None)
+def scan_dirs(base: Path) -> list[str]:
+    if not base.is_dir():
+        return []
+    return sorted(p.name for p in base.iterdir() if p.is_dir() and not p.name.startswith("."))
+
+
+def scan_lnf() -> list[str]:
+    found: set[str] = set()
+    for d in LNF_DIRS:
+        if d.is_dir():
+            found.update(p.name for p in d.iterdir() if p.is_dir())
+    return sorted(found)
+
+
+def scan_plymouth() -> list[str]:
+    if not PLYMOUTH_DIR.is_dir():
+        return []
+    return sorted(p.parent.name for p in PLYMOUTH_DIR.glob("*/*.plymouth"))
 
 
 def open_settings(module: str) -> None:
-    executable = shutil.which("systemsettings")
-    if not executable:
+    exe = shutil.which("systemsettings")
+    if not exe:
         messagebox.showerror(APP_NAME, "KDE System Settings (systemsettings) was not found.")
         return
-    try:
-        subprocess.Popen([executable, module], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except OSError as exc:
-        messagebox.showerror(APP_NAME, f"Could not open System Settings.\n\n{exc}")
+    subprocess.Popen([exe, module], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def apply_scheme(family: str, mode: str, candidates: tuple[str, ...], available: set[str]) -> None:
-    scheme = next((candidate for candidate in candidates if candidate in available), None)
-    if not scheme:
-        messagebox.showwarning(APP_NAME, f"{family} {mode} is not installed. Open KDE Colors settings to browse schemes.")
-        open_settings("kcm_colors")
-        return
-    executable = shutil.which("plasma-apply-colorscheme")
-    if not executable:
-        messagebox.showerror(APP_NAME, "plasma-apply-colorscheme was not found.")
-        return
-    try:
-        result = subprocess.run([executable, scheme], check=False, text=True, capture_output=True, timeout=90)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        messagebox.showerror(APP_NAME, f"Could not apply {family} {mode}.\n\n{exc}")
-        return
-    if result.returncode:
-        detail = (result.stderr or result.stdout).strip()
-        messagebox.showwarning(APP_NAME, f"Applying {family} {mode} failed.\n\n{detail or 'No details provided.'}")
-        return
-    fallback = f"\n\nKubuntu-specific scheme unavailable; used {scheme}." if family == "Kubuntu" and scheme.startswith("Breeze") else ""
-    messagebox.showinfo(APP_NAME, f"{family} {mode} applied using {scheme}.{fallback}")
+def apply_scheme_name(scheme: str) -> bool:
+    exe = shutil.which("plasma-apply-colorscheme")
+    if not exe:
+        return False
+    res = subprocess.run([exe, scheme], check=False, text=True, capture_output=True)
+    return res.returncode == 0
 
 
-def run_privileged_helper(script: str, action: str, label: str) -> None:
-    helper = find_resource(f"scripts/{script}")
-    if not helper:
-        messagebox.showerror(APP_NAME, f"{label} helper is missing. Reinstall Theme Studio from the InntegerOS repository.")
+def hex_to_rgb_str(hex_col: str) -> str:
+    h = hex_col.lstrip("#")
+    return f"{int(h[0:2], 16)},{int(h[2:4], 16)},{int(h[4:6], 16)}"
+
+
+def generate_custom_colors(scheme_id: str, display_name: str, bg_hex: str, accent_hex: str, fg_hex: str) -> Path:
+    bg_rgb = hex_to_rgb_str(bg_hex)
+    ac_rgb = hex_to_rgb_str(accent_hex)
+    fg_rgb = hex_to_rgb_str(fg_hex)
+    out_dir = Path.home() / ".local/share/color-schemes"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_file = out_dir / f"{scheme_id}.colors"
+    content = f"""[General]
+ColorScheme={scheme_id}
+Name={display_name}
+
+[Colors:Window]
+BackgroundNormal={bg_rgb}
+BackgroundAlternate={bg_rgb}
+ForegroundNormal={fg_rgb}
+ForegroundInactive=130,145,170
+ForegroundActive={ac_rgb}
+ForegroundLink={ac_rgb}
+DecorationFocus={ac_rgb}
+DecorationHover={ac_rgb}
+
+[Colors:View]
+BackgroundNormal={bg_rgb}
+BackgroundAlternate={bg_rgb}
+ForegroundNormal={fg_rgb}
+ForegroundInactive=130,145,170
+ForegroundActive={ac_rgb}
+ForegroundLink={ac_rgb}
+DecorationFocus={ac_rgb}
+DecorationHover={ac_rgb}
+
+[Colors:Button]
+BackgroundNormal={bg_rgb}
+BackgroundAlternate={bg_rgb}
+ForegroundNormal={fg_rgb}
+ForegroundActive={ac_rgb}
+DecorationFocus={ac_rgb}
+DecorationHover={ac_rgb}
+
+[Colors:Selection]
+BackgroundNormal={ac_rgb}
+BackgroundAlternate={ac_rgb}
+ForegroundNormal=5,10,18
+ForegroundActive=5,10,18
+
+[WM]
+activeBackground={bg_rgb}
+activeBlend={ac_rgb}
+activeForeground={fg_rgb}
+inactiveBackground={bg_rgb}
+inactiveBlend=70,85,110
+inactiveForeground=130,145,170
+"""
+    out_file.write_text(content, encoding="utf-8")
+    return out_file
+
+
+def apply_wallpaper_or_video(wall_path: str) -> None:
+    p = Path(wall_path).expanduser()
+    if not p.exists():
         return
-    terminal = shutil.which("konsole")
-    if not terminal:
-        messagebox.showerror(APP_NAME, "Konsole was not found. Install or open Konsole to run the documented command.")
-        return
-    command = f"sudo bash {str(helper)!r} {action}; echo; read -r -p 'Press Enter to close this window...'"
-    try:
-        subprocess.Popen([terminal, "--hold", "-e", "bash", "-lc", command])
-    except OSError as exc:
-        messagebox.showerror(APP_NAME, f"Could not open the helper terminal.\n\n{exc}")
+    qdbus = shutil.which("qdbus6") or shutil.which("qdbus")
+    if p.suffix.lower() in {".mp4", ".mkv", ".webm"} and qdbus:
+        js = (
+            "var d = desktopForScreen(0);"
+            "d.wallpaperPlugin = 'org.videopaper.plasma6';"
+            "d.currentConfigGroup = ['Wallpaper', 'org.videopaper.plasma6', 'General'];"
+            f"d.writeConfig('VideoPath', '{str(p)}');"
+            "d.writeConfig('DecodeMode', 1);"
+            "d.writeConfig('PauseMode', 2);"
+            "d.writeConfig('UnloadWhenPaused', false);"
+            "d.reloadConfig();"
+        )
+        subprocess.run([qdbus, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", js], check=False)
+    else:
+        exe = shutil.which("plasma-apply-wallpaperimage")
+        if exe:
+            subprocess.run([exe, str(p)], check=False)
 
 
 def build_window() -> tk.Tk:
     root = tk.Tk()
     root.title(APP_NAME)
-    root.geometry("780x900")
-    root.minsize(680, 760)
+    root.geometry("840x920")
+    root.minsize(740, 780)
     root.configure(bg="#090b18")
 
-    tk.Label(root, text="THEME STUDIO", bg="#090b18", fg="#55eaff",
-             font=("DejaVu Sans", 23, "bold")).pack(anchor="w", padx=28, pady=(20, 3))
-    tk.Label(root, text="Coordinate the look from the desktop to the login screen and boot sequence.",
-             bg="#090b18", fg="#b8bfdc", font=("DejaVu Sans", 10)).pack(anchor="w", padx=30, pady=(0, 14))
+    style = ttk.Style()
+    style.theme_use("clam")
+    style.configure("TNotebook", background="#090b18", borderwidth=0)
+    style.configure("TNotebook.Tab", background="#151a30", foreground="#aeb7d4", padding=(14, 7), font=("DejaVu Sans", 10, "bold"))
+    style.map("TNotebook.Tab", background=[("selected", "#24304d")], foreground=[("selected", "#55eaff")])
+    style.configure("TCombobox", fieldbackground="#0f1426", background="#24304d", foreground="#e8f4ff")
 
-    available = installed_scheme_ids()
-    tk.Label(root, text="DESKTOP COLOUR PRESETS", bg="#090b18", fg="#a58bff",
-             font=("DejaVu Sans", 11, "bold")).pack(anchor="w", padx=30, pady=(0, 6))
-    for family, description, light_candidates, dark_candidates in THEMES:
-        card = tk.Frame(root, bg="#151a30", highlightbackground="#30395c", highlightthickness=1)
-        card.pack(fill="x", padx=28, pady=4)
-        info = tk.Frame(card, bg="#151a30")
-        info.pack(fill="x", padx=14, pady=(7, 2))
-        tk.Label(info, text=family, bg="#151a30", fg="#f1f3ff",
-                 font=("DejaVu Sans", 10, "bold")).pack(anchor="w")
-        tk.Label(info, text=description, bg="#151a30", fg="#aeb7d4",
-                 font=("DejaVu Sans", 8)).pack(anchor="w")
-        buttons = tk.Frame(card, bg="#151a30")
-        buttons.pack(fill="x", padx=10, pady=(3, 7))
-        for mode, candidates, label in (("Light", light_candidates, "☀  LIGHT"), ("Dark", dark_candidates, "☾  DARK")):
-            found = next((name for name in candidates if name in available), None)
-            group = tk.Frame(buttons, bg="#151a30")
-            group.pack(side="left", expand=True, fill="x", padx=4)
-            tk.Button(group, text=label,
-                      command=lambda f=family, m=mode, c=candidates: apply_scheme(f, m, c, available),
+    tk.Label(root, text="INNTEGEROS THEMESTUDIO", bg="#090b18", fg="#55eaff",
+             font=("DejaVu Sans", 21, "bold")).pack(anchor="w", padx=26, pady=(16, 2))
+    tk.Label(root, text="Mix components from existing themes or forge your own unified Kubuntu / Plasma Global Theme.",
+             bg="#090b18", fg="#b8bfdc", font=("DejaVu Sans", 10)).pack(anchor="w", padx=28, pady=(0, 10))
+
+    notebook = ttk.Notebook(root)
+    notebook.pack(fill="both", expand=True, padx=22, pady=(0, 16))
+
+    forge_tab = tk.Frame(notebook, bg="#090b18")
+    notebook.add(forge_tab, text="  ⚒ CUSTOM THEMEFORGE   ")
+
+    schemes = ["[Custom Generated Accent]"] + scan_schemes()
+    lnfs = ["(None / Keep Current)"] + scan_lnf()
+    sddms = ["(Keep Current)"] + scan_dirs(SDDM_DIR)
+    plymouths = ["(Keep Current)"] + scan_plymouth()
+    grubs = ["(Keep Current)"] + scan_dirs(GRUB_DIR)
+
+    name_var = tk.StringVar(value="Custom Singularity")
+    scheme_var = tk.StringVar(value="InntegerOSBlackHole" if "InntegerOSBlackHole" in schemes else schemes[0])
+    splash_var = tk.StringVar(value="org.inntegeros.blackhole.desktop" if "org.inntegeros.blackhole.desktop" in lnfs else lnfs[0])
+    sddm_var = tk.StringVar(value="blackhole" if "blackhole" in sddms else sddms[0])
+    ply_var = tk.StringVar(value="blackhole" if "blackhole" in plymouths else plymouths[0])
+    grub_var = tk.StringVar(value="blackhole" if "blackhole" in grubs else grubs[0])
+    wall_var = tk.StringVar(value="/home/innygr/Videos/variants/singularity-cosmic-vortex-moewalls-com-1080p30.mp4")
+    save_repo_var = tk.BooleanVar(value=True)
+
+    bg_hex = tk.StringVar(value="#050c1a")
+    accent_hex = tk.StringVar(value="#78d2ff")
+    fg_hex = tk.StringVar(value="#dff3ff")
+
+    form = tk.Frame(forge_tab, bg="#151a30", highlightbackground="#30395c", highlightthickness=1)
+    form.pack(fill="x", padx=14, pady=12)
+    form.columnconfigure(1, weight=1)
+
+    def add_row(parent: tk.Frame, r: int, label_text: str, widget_fn):
+        tk.Label(parent, text=label_text, bg="#151a30", fg="#d8e6ff", font=("DejaVu Sans", 10, "bold")).grid(row=r, column=0, sticky="w", padx=14, pady=7)
+        w = widget_fn(parent)
+        w.grid(row=r, column=1, sticky="ew", padx=14, pady=7)
+
+    add_row(form, 0, "New Theme Name:", lambda p: tk.Entry(p, textvariable=name_var, bg="#0f1426", fg="#ffffff", insertbackground="#55eaff", relief="flat", font=("DejaVu Sans", 10)))
+    add_row(form, 1, "Color Scheme Base:", lambda p: ttk.Combobox(p, textvariable=scheme_var, values=schemes, state="readonly"))
+
+    color_bar = tk.Frame(form, bg="#151a30")
+    color_bar.grid(row=2, column=0, columnspan=2, sticky="ew", padx=14, pady=4)
+    for lbl, var in (("Base BG", bg_hex), ("Accent / Glow", accent_hex), ("Text", fg_hex)):
+        btn = tk.Button(color_bar, text=f"{lbl}: {var.get()}", bg=var.get(), fg="#ffffff" if lbl == "Base BG" else "#050c1a", relief="flat", padx=10, pady=5, font=("DejaVu Sans", 9, "bold"))
+        def pick(v=var, b=btn, l=lbl):
+            chosen = colorchooser.askcolor(color=v.get(), title=f"Choose {l}")[1]
+            if chosen:
+                v.set(chosen)
+                b.configure(text=f"{l}: {chosen}", bg=chosen)
+                scheme_var.set("[Custom Generated Accent]")
+        btn.configure(command=pick)
+        btn.pack(side="left", expand=True, fill="x", padx=4)
+
+    wall_box = tk.Frame(form, bg="#151a30")
+    tk.Entry(wall_box, textvariable=wall_var, bg="#0f1426", fg="#e8f4ff", insertbackground="#55eaff", relief="flat").pack(side="left", fill="x", expand=True, ipady=4)
+    def browse_wall():
+        f = filedialog.askopenfilename(title="Select Wallpaper Image or VideoPaper Loop", initialdir=str(Path.home() / "Videos/variants"))
+        if f:
+            wall_var.set(f)
+    tk.Button(wall_box, text="Browse...", command=browse_wall, bg="#24304d", fg="#55eaff", relief="flat", padx=10, pady=4).pack(side="right", padx=(6, 0))
+    add_row(form, 3, "Wallpaper / Video:", lambda p: wall_box)
+
+    add_row(form, 4, "Plasma Splash Source:", lambda p: ttk.Combobox(p, textvariable=splash_var, values=lnfs, state="readonly"))
+    add_row(form, 5, "SDDM Login Theme:", lambda p: ttk.Combobox(p, textvariable=sddm_var, values=sddms, state="readonly"))
+    add_row(form, 6, "Plymouth Boot Splash:", lambda p: ttk.Combobox(p, textvariable=ply_var, values=plymouths, state="readonly"))
+    add_row(form, 7, "GRUB2 Boot Theme:", lambda p: ttk.Combobox(p, textvariable=grub_var, values=grubs, state="readonly"))
+
+    tk.Checkbutton(form, text="Also export forged Global Theme into InntegerOS repo (branding/look-and-feel/)", variable=save_repo_var, bg="#151a30", fg="#aeb7d4", selectcolor="#0f1426", activebackground="#151a30", activeforeground="#ffffff").grid(row=8, column=0, columnspan=2, sticky="w", padx=14, pady=(6, 12))
+
+    def forge_and_apply():
+        raw_name = name_var.get().strip() or "Custom Theme"
+        slug = re.sub(r"[^a-z0-9]+", "", raw_name.lower()) or "custom"
+        pkg_id = f"org.inntegeros.{slug}.desktop"
+
+        chosen_scheme = scheme_var.get()
+        if chosen_scheme == "[Custom Generated Accent]":
+            chosen_scheme = f"InntegerOS{slug.capitalize()}"
+            generate_custom_colors(chosen_scheme, raw_name, bg_hex.get(), accent_hex.get(), fg_hex.get())
+
+        user_pkg = Path.home() / ".local/share/plasma/look-and-feel" / pkg_id
+        (user_pkg / "contents/splash").mkdir(parents=True, exist_ok=True)
+        meta = {
+            "KPackageStructure": "Plasma/LookAndFeel",
+            "KPlugin": {
+                "Authors": [{"Name": "InntegerOS Theme Studio"}],
+                "Category": "Global Themes (Plasma)",
+                "Description": f"Custom forged theme: {raw_name}",
+                "Id": pkg_id,
+                "License": "GPL-2.0-or-later",
+                "Name": raw_name,
+                "Version": "1.0",
+            },
+        }
+        (user_pkg / "metadata.json").write_text(json.dumps(meta, indent=4), encoding="utf-8")
+
+        sddm_choice = sddm_var.get()
+        defaults_txt = (
+            f"[kdeglobals][General]\nColorScheme={chosen_scheme}\n\n"
+            "[plasmarc][Theme]\nname=breeze-dark\n\n"
+            f"[Wallpaper]\nImage={wall_var.get()}\n"
+        )
+        if not sddm_choice.startswith("("):
+            defaults_txt += f"\n[sddm]\nTheme={sddm_choice}\n"
+        (user_pkg / "contents/defaults").write_text(defaults_txt, encoding="utf-8")
+
+        splash_src = splash_var.get()
+        if not splash_src.startswith("("):
+            for d in LNF_DIRS:
+                cand = d / splash_src / "contents/splash"
+                if cand.is_dir():
+                    shutil.copytree(cand, user_pkg / "contents/splash", dirs_exist_ok=True)
+                    break
+
+        if save_repo_var.get() and (REPO_DIR / "branding").is_dir():
+            repo_pkg = REPO_DIR / "branding/look-and-feel" / pkg_id
+            shutil.copytree(user_pkg, repo_pkg, dirs_exist_ok=True)
+
+        apply_scheme_name(chosen_scheme)
+        if wall_var.get().strip():
+            apply_wallpaper_or_video(wall_var.get().strip())
+
+        priv_cmds: list[str] = []
+        if not sddm_choice.startswith("("):
+            priv_cmds.append(f"kwriteconfig6 --file /etc/sddm.conf.d/kde_settings.conf --group Theme --key Current {sddm_choice}")
+        ply_choice = ply_var.get()
+        if not ply_choice.startswith("("):
+            ply_file = PLYMOUTH_DIR / ply_choice / f"{ply_choice}.plymouth"
+            if ply_file.is_file():
+                priv_cmds.append(f"update-alternatives --set default.plymouth {str(ply_file)!r} && update-initramfs -u")
+        grub_choice = grub_var.get()
+        if not grub_choice.startswith("("):
+            grub_theme = GRUB_DIR / grub_choice / "theme.txt"
+            if grub_theme.is_file():
+                priv_cmds.append(f'sed -i "/^GRUB_THEME=/d" /etc/default/grub && echo "GRUB_THEME="{grub_theme}"" >> /etc/default/grub && update-grub')
+
+        if priv_cmds and shutil.which("konsole"):
+            full_cmd = " && ".join(priv_cmds) + "; echo; read -r -p 'System boot/login components updated. Press Enter to close...'"
+            subprocess.Popen(["Konsole", "--hold", -e, "bash", "-lc", f"sudo bash -c {full_cmd!r}"])
+
+        messagebox.showinfo(APP_NAME, f"Forged and applied \"{raw_name}\" ({pkg_id})!\nIt is now also available in System Settings > Global Theme.")
+
+    tk.Button(forge_tab, text="⚒   FORGE & APPLY CUSTOM THEME", command=forge_and_apply,
+              bg="#55eaff", fg="#07101f", activebackground="#84f2ff",
+              font=("DejaVu Sans", 11, "bold"), relief="flat", padx=18, pady=11).pack(fill="x", padx=14, pady=(4, 10))
+
+    presets_tab = tk.Frame(notebook, bg="#090b18")
+    notebook.add(presets_tab, text="  ✦  PRESETS & SYSTEM TOOLS   ")
+
+    available = set(scan_schemes())
+    for family, description, light_cands, dark_cands in PRESET_THEMES:
+        card = tk.Frame(presets_tab, bg="#151a30", highlightbackground="#30395c", highlightthickness=1)
+        card.pack(fill="x", padx=14, pady=5)
+        tk.Label(card, text=family, bg="#151a30", fg="#f1f3ff", font=("DejaVu Sans", 10, "bold")).pack(anchor="w", padx=14, pady=(7, 0))
+        tk.Label(card, text=description, bg="#151a30", fg="#aeb7d4", font=("DejaVu Sans", 8)).pack(anchor="w", padx=14, pady=(0, 4))
+        btn_row = tk.Frame(card, bg="#151a30")
+        btn_row.pack(fill="x", padx=10, pady=(0, 8))
+        for mode, cands, lbl in (("Light", light_cands, "☀  LIGHT"), ("Dark", dark_cands, "☾  DARK")):
+            found = next((n for n in cands if n in available), None)
+            tk.Button(btn_row, text=f"{lbl} ({found or 'N/A'})",
+                      command=lambda f=found: apply_scheme_name(f) if f else open_settings("kcm_colors"),
                       bg="#e7eaf4" if mode == "Light" else "#24304d",
                       fg="#20243a" if mode == "Light" else "#55eaff",
-                      relief="flat", padx=10, pady=6).pack(fill="x")
-            tk.Label(group, text=f"Available: {found}" if found else "Not installed",
-                     bg="#151a30", fg="#73dfb0" if found else "#e6b86a",
-                     font=("DejaVu Sans", 8)).pack(anchor="w", pady=(2, 0))
+                      relief="flat", padx=10, pady=6).pack(side="left", expand=True, fill="x", padx=4)
 
-    tk.Label(root, text="PLASMA APPEARANCE", bg="#090b18", fg="#a58bff",
-             font=("DejaVu Sans", 11, "bold")).pack(anchor="w", padx=30, pady=(12, 5))
-    row = tk.Frame(root, bg="#151a30")
-    row.pack(fill="x", padx=28, pady=3)
-    controls = (
-        ("Application Style", "kcm_style"),
-        ("Plasma Splash Screen", "kcm_splashscreen"),
+    tk.Label(presets_tab, text="KDE SYSTEM SETTINGS MODULES", bg="#090b18", fg="#a58bff",
+             font=("DejaVu Sans", 10, "bold")).pack(anchor="w", padx=16, pady=(12, 4))
+    grid = tk.Frame(presets_tab, bg="#151a30")
+    grid.pack(fill="x", padx=14, pady=4)
+    for idx, (lbl, mod) in enumerate((
         ("Global Theme", "kcm_lookandfeel"),
+        ("Colors", "kcm_colors"),
+        ("Splash Screen", "kcm_splashscreen"),
+        ("Application Style", "kcm_style"),
         ("Icons", "kcm_icons"),
         ("Cursors", "kcm_cursortheme"),
         ("Fonts", "kcm_fonts"),
         ("Wallpaper", "kcm_wallpaper"),
-    )
-    for label, module in controls:
-        tk.Button(row, text=label, command=lambda m=module: open_settings(m),
-                  bg="#24304d", fg="#55eaff", activebackground="#35466e",
-                  activeforeground="#ffffff", relief="flat", padx=8, pady=7
-                  ).pack(side="left", expand=True, fill="x", padx=3, pady=7)
+    )):
+        tk.Button(grid, text=lbl, command=lambda m=mod: open_settings(m),
+                  bg="#24304d", fg="#55eaff", relief="flat", padx=8, pady=7
+                  ).grid(row=idx // 4, column=idx % 4, sticky="ew", padx=4, pady=4)
+    for c in range(4):
+        grid.columnconfigure(c, weight=1)
 
-    tk.Label(root, text="LOGIN & BOOT EXPERIENCE", bg="#090b18", fg="#a58bff",
-             font=("DejaVu Sans", 11, "bold")).pack(anchor="w", padx=30, pady=(13, 5))
-    tk.Label(root, text="Optional Blacklight Matrix themes. These require administrator approval and are separate from desktop presets.",
-             bg="#090b18", fg="#b8bfdc", font=("DejaVu Sans", 9), wraplength=700,
-             justify="left").pack(anchor="w", padx=30, pady=(0, 5))
-    for title, detail, script, action, button in (
-        ("SDDM Login Screen", "Installs the Blacklight Matrix graphical greeter theme.",
-         "login-theme.sh", "install", "INSTALL LOGIN THEME"),
-        ("Plymouth Boot Splash", "Installs Blacklight Matrix during Linux startup and rebuilds initramfs.",
-         "boot-animation.sh", "install", "INSTALL BOOT SPLASH"),
-    ):
-        card = tk.Frame(root, bg="#151a30", highlightbackground="#30395c", highlightthickness=1)
-        card.pack(fill="x", padx=28, pady=4)
-        tk.Label(card, text=title, bg="#151a30", fg="#f1f3ff",
-                 font=("DejaVu Sans", 10, "bold")).pack(anchor="w", padx=13, pady=(7, 0))
-        tk.Label(card, text=detail, bg="#151a30", fg="#aeb7d4",
-                 font=("DejaVu Sans", 8), wraplength=650, justify="left").pack(anchor="w", padx=13, pady=2)
-        tk.Button(card, text=button, command=lambda s=script, a=action, t=title: run_privileged_helper(s, a, t),
-                  bg="#30294c", fg="#e4dcff", activebackground="#403763",
-                  activeforeground="#ffffff", relief="flat", padx=12, pady=7
-                  ).pack(anchor="e", padx=12, pady=(2, 8))
-
-    tk.Label(root, text="SDDM applies at the next greeter; Plymouth applies on the next boot. Both installers show a confirmation prompt, save/guard existing configuration, and do not restart your current session.",
-             bg="#090b18", fg="#7f89a8", font=("DejaVu Sans", 8), wraplength=700,
-             justify="left").pack(anchor="w", padx=30, pady=12)
     return root
 
 
