@@ -1,0 +1,13 @@
+[SddmGreeterTheme]
+Name=InntegerOS Black Hole
+Description=Cosmic singularity login theme with Space Nova typography
+Author=InntegerOS contributors
+Copyright=Copyright (C) InntegerOS contributors
+License=GPL-2.0-or-later
+Type=sddm-theme
+Version=1.0
+Website=https://github.com
+MainScript=Main.qml
+Theme-Id=blackhole
+Theme-API=2.0
+QtVersion=6

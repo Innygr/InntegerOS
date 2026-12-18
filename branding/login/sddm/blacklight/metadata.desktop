@@ -13,3 +13,4 @@ ConfigFile=
 TranslationsDirectory=translations
 Theme-Id=blacklight
 Theme-API=2.0
+QtVersion=6
