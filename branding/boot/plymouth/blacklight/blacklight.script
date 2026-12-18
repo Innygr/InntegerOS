@@ -1,0 +1,178 @@
+# InntegerOS Blacklight Matrix — Multi-Spectrum Plymouth Script Theme.
+Window.SetBackgroundTopColor(0.008, 0.025, 0.022);
+Window.SetBackgroundBottomColor(0.004, 0.012, 0.014);
+
+screen_w = Window.GetWidth();
+screen_h = Window.GetHeight();
+columns = 48;
+rows = 11;
+frame = 0;
+boot_progress = 0.0;
+
+glyph_chars[0] = "0"; glyph_chars[1] = "1"; glyph_chars[2] = "X"; glyph_chars[3] = "7";
+glyph_chars[4] = "A"; glyph_chars[5] = "F"; glyph_chars[6] = "+"; glyph_chars[7] = "/";
+glyph_chars[8] = "2"; glyph_chars[9] = "9"; glyph_chars[10] = "C"; glyph_chars[11] = "E";
+glyph_chars[12] = "*"; glyph_chars[13] = "="; glyph_chars[14] = "5"; glyph_chars[15] = "B";
+
+# 4 color palettes: 0 = Neon Matrix Green, 1 = Electric Cyan, 2 = Ultraviolet, 3 = Emerald Mint
+for (i = 0; i < 16; i++) {
+    # Palette 0: Neon Green (#54ff9a)
+    g0_lead[i]   = Image.Text(glyph_chars[i], 0.82, 1.00, 0.88);
+    g0_bright[i] = Image.Text(glyph_chars[i], 0.33, 1.00, 0.60);
+    g0_mid[i]    = Image.Text(glyph_chars[i], 0.10, 0.56, 0.30);
+    g0_dim[i]    = Image.Text(glyph_chars[i], 0.04, 0.24, 0.12);
+
+    # Palette 1: Electric Cyan (#54e8ff)
+    g1_lead[i]   = Image.Text(glyph_chars[i], 0.85, 0.98, 1.00);
+    g1_bright[i] = Image.Text(glyph_chars[i], 0.33, 0.91, 1.00);
+    g1_mid[i]    = Image.Text(glyph_chars[i], 0.10, 0.48, 0.62);
+    g1_dim[i]    = Image.Text(glyph_chars[i], 0.04, 0.20, 0.28);
+
+    # Palette 2: Ultraviolet (#b87aff)
+    g2_lead[i]   = Image.Text(glyph_chars[i], 0.94, 0.86, 1.00);
+    g2_bright[i] = Image.Text(glyph_chars[i], 0.72, 0.48, 1.00);
+    g2_mid[i]    = Image.Text(glyph_chars[i], 0.38, 0.20, 0.60);
+    g2_dim[i]    = Image.Text(glyph_chars[i], 0.16, 0.08, 0.28);
+
+    # Palette 3: Emerald Mint (#28e8a8)
+    g3_lead[i]   = Image.Text(glyph_chars[i], 0.80, 1.00, 0.94);
+    g3_bright[i] = Image.Text(glyph_chars[i], 0.16, 0.91, 0.66);
+    g3_mid[i]    = Image.Text(glyph_chars[i], 0.06, 0.50, 0.36);
+    g3_dim[i]    = Image.Text(glyph_chars[i], 0.02, 0.22, 0.15);
+}
+
+for (c = 0; c < columns; c++) {
+    rain_x[c] = Math.Int(c * screen_w / columns);
+    rain_offset[c] = Math.Int((c * 53) % (screen_h + 240));
+    rain_speed[c] = 3 + Math.Int(c % 4);
+    # Assign weighted color lanes: mostly neon green/emerald with cyan and ultraviolet accents
+    lane_mod = (c * 7 + 3) % 10;
+    if (lane_mod < 4) rain_pal[c] = 0;
+    else if (lane_mod < 7) rain_pal[c] = 3;
+    else if (lane_mod < 9) rain_pal[c] = 1;
+    else rain_pal[c] = 2;
+
+    for (r = 0; r < rows; r++) {
+        rain_sprite[c][r] = Sprite();
+        rain_sprite[c][r].SetImage(g0_dim[(c + r) % 16]);
+        rain_sprite[c][r].SetPosition(rain_x[c], rain_offset[c] - r * 22, 1);
+    }
+}
+
+hud_image = Image("hud.png");
+hud_sprite = Sprite(hud_image);
+hud_sprite.SetPosition(screen_w / 2 - hud_image.GetWidth() / 2, screen_h * 0.30, 50);
+
+title_image = Image("title.png");
+title_sprite = Sprite(title_image);
+title_sprite.SetPosition(screen_w / 2 - title_image.GetWidth() / 2, screen_h * 0.34, 100);
+
+subtitle_image = Image("subtitle.png");
+subtitle_sprite = Sprite(subtitle_image);
+subtitle_sprite.SetPosition(screen_w / 2 - subtitle_image.GetWidth() / 2, screen_h * 0.34 + title_image.GetHeight() + 6, 100);
+
+bar_bg_image = Image("bar_bg.png");
+bar_bg_sprite = Sprite(bar_bg_image);
+bar_x = screen_w / 2 - bar_bg_image.GetWidth() / 2;
+bar_y = screen_h * 0.60;
+bar_bg_sprite.SetPosition(bar_x, bar_y, 100);
+
+bar_fill_base = Image("bar_fill.png");
+bar_fill_sprite = Sprite();
+bar_fill_sprite.SetPosition(bar_x + 4, bar_y + 3, 101);
+
+status_sprite = Sprite();
+status_sprite.SetPosition(bar_x, bar_y + 24, 100);
+
+footer_image = Image.Text("INNTEGEROS DESKTOP EDITION  //  TEAM BLACKLIGHT", 0.35, 0.72, 0.65);
+footer_sprite = Sprite(footer_image);
+footer_sprite.SetPosition(screen_w / 2 - footer_image.GetWidth() / 2, screen_h * 0.86, 100);
+
+fun update_status() {
+    if (boot_progress < 0.20) status_text = "INITIALIZING KERNEL";
+    else if (boot_progress < 0.45) status_text = "LOADING SYSTEM SERVICES";
+    else if (boot_progress < 0.72) status_text = "PREPARING USER SESSION";
+    else if (boot_progress < 0.92) status_text = "STARTING PLASMA WAYLAND";
+    else status_text = "HANDING OFF TO INNTEGEROS";
+
+    status_image = Image.Text(status_text, 0.55, 0.96, 0.78);
+    status_sprite.SetImage(status_image);
+    status_sprite.SetPosition(screen_w / 2 - status_image.GetWidth() / 2, bar_y + 24, 100);
+
+    fill_w = Math.Max(4, Math.Int(452 * boot_progress));
+    scaled_fill = bar_fill_base.Scale(fill_w, 8);
+    bar_fill_sprite.SetImage(scaled_fill);
+}
+
+fun refresh_callback() {
+    frame++;
+    for (c = 0; c < columns; c++) {
+        rain_offset[c] = rain_offset[c] + rain_speed[c];
+        if (rain_offset[c] > screen_h + rows * 22) {
+            rain_offset[c] = 0;
+            # Shift column color subtly each time a stream respawns
+            rain_pal[c] = (rain_pal[c] + 1) % 4;
+        }
+        pal = rain_pal[c];
+        for (r = 0; r < rows; r++) {
+            gi = Math.Int((frame + c * 7 + r * 3) % 16);
+            if (pal == 0) {
+                if (r == 0) img = g0_lead[gi];
+                else if (r == 1) img = g0_bright[gi];
+                else if (r < 5) img = g0_mid[gi];
+                else img = g0_dim[gi];
+            } else if (pal == 1) {
+                if (r == 0) img = g1_lead[gi];
+                else if (r == 1) img = g1_bright[gi];
+                else if (r < 5) img = g1_mid[gi];
+                else img = g1_dim[gi];
+            } else if (pal == 2) {
+                if (r == 0) img = g2_lead[gi];
+                else if (r == 1) img = g2_bright[gi];
+                else if (r < 5) img = g2_mid[gi];
+                else img = g2_dim[gi];
+            } else {
+                if (r == 0) img = g3_lead[gi];
+                else if (r == 1) img = g3_bright[gi];
+                else if (r < 5) img = g3_mid[gi];
+                else img = g3_dim[gi];
+            }
+            rain_sprite[c][r].SetImage(img);
+            rain_sprite[c][r].SetPosition(rain_x[c], rain_offset[c] - r * 22, 1);
+        }
+    }
+}
+
+fun progress_callback(duration, progress) {
+    boot_progress = Math.Clamp(progress, 0.0, 1.0);
+    update_status();
+}
+
+fun message_callback(message) {
+    status_image = Image.Text(message, 0.50, 0.95, 0.72);
+    status_sprite.SetImage(status_image);
+    status_sprite.SetPosition(screen_w / 2 - status_image.GetWidth() / 2, bar_y + 24, 100);
+}
+
+fun display_password_callback(prompt, bullets) {
+    prompt_image = Image.Text(prompt, 0.82, 0.96, 1.00);
+    prompt_sprite = Sprite(prompt_image);
+    prompt_sprite.SetPosition(screen_w / 2 - prompt_image.GetWidth() / 2, screen_h * 0.71, 200);
+    bullet_text = "";
+    for (i = 0; i < bullets; i++) bullet_text = bullet_text + "*";
+    bullet_image = Image.Text(bullet_text, 0.33, 1.00, 0.75);
+    bullet_sprite = Sprite(bullet_image);
+    bullet_sprite.SetPosition(screen_w / 2 - bullet_image.GetWidth() / 2, screen_h * 0.71 + 26, 200);
+}
+
+fun display_normal_callback() {
+    prompt_sprite = null;
+    bullet_sprite = null;
+}
+
+update_status();
+Plymouth.SetRefreshFunction(refresh_callback);
+Plymouth.SetBootProgressFunction(progress_callback);
+Plymouth.SetMessageFunction(message_callback);
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+Plymouth.SetDisplayNormalFunction(display_normal_callback);

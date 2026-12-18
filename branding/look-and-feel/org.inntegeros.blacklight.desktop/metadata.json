@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [{ "Name": "InntegerOS" }],
+        "Category": "Global Themes (Plasma)",
+        "Description": "Neon-green Blacklight Matrix terminal theme for InntegerOS",
+        "Id": "org.inntegeros.blacklight.desktop",
+        "License": "GPL-2.0-or-later",
+        "Name": "InntegerOS Blacklight",
+        "Version": "1.0"
+    }
+}

@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [{ "Name": "InntegerOS" }],
+        "Category": "Global Themes (Plasma)",
+        "Description": "Cosmic singularity theme with ice-cyan accents and Space Nova typography",
+        "Id": "org.inntegeros.blackhole.desktop",
+        "License": "GPL-2.0-or-later",
+        "Name": "InntegerOS Black Hole",
+        "Version": "1.0"
+    }
+}

@@ -1,0 +1,97 @@
+# InntegerOS Black Hole — native Plymouth script theme.
+Window.SetBackgroundTopColor(0.015, 0.031, 0.070);
+Window.SetBackgroundBottomColor(0.008, 0.016, 0.038);
+
+screen_w = Window.GetWidth();
+screen_h = Window.GetHeight();
+angle = 0.0;
+boot_progress = 0.0;
+
+bg_raw = Image("background.png");
+bg_scaled = bg_raw.Scale(screen_w, screen_h);
+bg_sprite = Sprite(bg_scaled);
+bg_sprite.SetPosition(0, 0, 1);
+
+ring_raw = Image("ring.png");
+ring_sprite = Sprite(ring_raw);
+ring_cx = screen_w * 0.845;
+ring_cy = screen_h * 0.215;
+ring_sprite.SetPosition(ring_cx - ring_raw.GetWidth() / 2, ring_cy - ring_raw.GetHeight() / 2, 10);
+
+title_image = Image("title.png");
+title_sprite = Sprite(title_image);
+title_x = screen_w * 0.08;
+title_y = screen_h * 0.42;
+title_sprite.SetPosition(title_x, title_y, 100);
+
+subtitle_image = Image("subtitle.png");
+subtitle_sprite = Sprite(subtitle_image);
+subtitle_sprite.SetPosition(title_x + 18, title_y + title_image.GetHeight() + 4, 100);
+
+bar_bg_image = Image("bar_bg.png");
+bar_bg_sprite = Sprite(bar_bg_image);
+bar_x = title_x + 20;
+bar_y = title_y + title_image.GetHeight() + 46;
+bar_bg_sprite.SetPosition(bar_x, bar_y, 100);
+
+bar_fill_base = Image("bar_fill.png");
+bar_fill_sprite = Sprite();
+bar_fill_sprite.SetPosition(bar_x + 4, bar_y + 3, 101);
+
+status_sprite = Sprite();
+status_sprite.SetPosition(bar_x, bar_y + 24, 100);
+
+fun update_status() {
+    if (boot_progress < 0.20) status_text = "INITIALIZING KERNEL";
+    else if (boot_progress < 0.45) status_text = "LOADING SYSTEM SERVICES";
+    else if (boot_progress < 0.72) status_text = "PREPARING USER SESSION";
+    else if (boot_progress < 0.92) status_text = "STARTING PLASMA WAYLAND";
+    else status_text = "ENTERING INNTEGEROS";
+
+    status_image = Image.Text(status_text, 0.75, 0.88, 1.00);
+    status_sprite.SetImage(status_image);
+
+    fill_w = Math.Max(4, Math.Int(452 * boot_progress));
+    scaled_fill = bar_fill_base.Scale(fill_w, 8);
+    bar_fill_sprite.SetImage(scaled_fill);
+}
+
+fun refresh_callback() {
+    angle = angle + 0.025;
+    rotated = ring_raw.Rotate(angle);
+    ring_sprite.SetImage(rotated);
+    ring_sprite.SetPosition(ring_cx - rotated.GetWidth() / 2, ring_cy - rotated.GetHeight() / 2, 10);
+}
+
+fun progress_callback(duration, progress) {
+    boot_progress = Math.Clamp(progress, 0.0, 1.0);
+    update_status();
+}
+
+fun message_callback(message) {
+    status_image = Image.Text(message, 0.75, 0.88, 1.00);
+    status_sprite.SetImage(status_image);
+}
+
+fun display_password_callback(prompt, bullets) {
+    prompt_image = Image.Text(prompt, 0.88, 0.95, 1.00);
+    prompt_sprite = Sprite(prompt_image);
+    prompt_sprite.SetPosition(bar_x, bar_y + 64, 200);
+    bullet_text = "";
+    for (i = 0; i < bullets; i++) bullet_text = bullet_text + "*";
+    bullet_image = Image.Text(bullet_text, 0.47, 0.82, 1.00);
+    bullet_sprite = Sprite(bullet_image);
+    bullet_sprite.SetPosition(bar_x, bar_y + 90, 200);
+}
+
+fun display_normal_callback() {
+    prompt_sprite = null;
+    bullet_sprite = null;
+}
+
+update_status();
+Plymouth.SetRefreshFunction(refresh_callback);
+Plymouth.SetBootProgressFunction(progress_callback);
+Plymouth.SetMessageFunction(message_callback);
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
