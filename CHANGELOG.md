@@ -1,4 +1,5 @@
 ## Unreleased
+- Added Vacuum Cleaner 0.1.0, a read-only Tkinter log inventory application with a configurable size threshold, rotated/compressed/journal log detection, and CSV export. Includes a user-scoped launcher installer; cleanup actions are intentionally not implemented yet.
 - Added FIH (Fish Integrated by Blacklight), an optional user-scoped fish customization with a branded greeting, selectable prompt, `io` command dispatcher, completions, and no account/activation/telemetry requirements.
 - Added an optional Fish package group and smoke tests for the FIH installer and command interface.
 - Added official InntegerOS vector wordmark and application icon; the Control Center installer now installs and uses the new icon.
