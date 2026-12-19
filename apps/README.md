@@ -1,8 +1,30 @@
-# IntegerOS Wallpaper Studio
+# InntegerOS applications
+
+## Vacuum Cleaner
+
+A native Tkinter utility for finding oversized system and user log files. The current prototype is read-only, supports a configurable size threshold (250 MiB by default), and can export findings to CSV.
+
+Run from the repository root:
+
+```bash
+python3 apps/vacuum-cleaner/vacuum-cleaner.py
+```
+
+Install a user-scoped launcher:
+
+```bash
+bash scripts/install-vacuum-cleaner.sh
+```
+
+See [Vacuum Cleaner documentation](../docs/vacuum-cleaner.md) for its scope and safety model.
+
+---
+
+## IntegerOS Wallpaper Studio
 
 A graphical application for creating branded MP4 wallpapers for IntegerOS / KDE Plasma. It uses the original user-selected background video, NegInny artwork, and Team Blacklight logo locally; it does not upload media.
 
-## Features
+### Features
 
 - File pickers for background video, NegInny image, Team Blacklight logo, and output MP4
 - Editable text labels and color pickers
@@ -12,7 +34,7 @@ A graphical application for creating branded MP4 wallpapers for IntegerOS / KDE 
 - Low-priority FFmpeg rendering to help keep the desktop responsive
 - Supports PNG, WebP, JPEG, and ICO logos (ICO conversion needs ImageMagick)
 
-## Requirements
+### Requirements
 
 On Kubuntu / Ubuntu with KDE Plasma:
 
@@ -22,13 +44,13 @@ sudo apt install python3-tk ffmpeg imagemagick
 
 ImageMagick is only needed if you select an ICO logo. The application itself uses Python's standard library and Tkinter.
 
-## Run from the repository
+### Run from the repository
 
 ```bash
 python3 apps/integeros-wallpaper-studio.py
 ```
 
-## Install a launcher for the current user
+### Install a launcher for the current user
 
 From the repository root:
 
@@ -40,7 +62,7 @@ chmod +x "$HOME/.local/share/applications/integeros-wallpaper-studio.desktop"
 
 Then search the application launcher for **IntegerOS Wallpaper Studio**. The launcher points to this checkout, so keep the repository folder in place. A future IntegerOS package can install the application under `/usr/lib/integeros/` and ship a launcher with the final absolute path.
 
-## Layout
+### Layout
 
 - Bottom-left: Team Blacklight text, then Team Blacklight logo
 - Bottom-right: NegInny image, then Innygr Corp text
