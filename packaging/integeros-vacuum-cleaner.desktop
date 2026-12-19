@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Vacuum Cleaner
+GenericName=System Maintenance
+Comment=Find oversized logs and review storage cleanup candidates
+Exec=python3 /usr/lib/integeros/vacuum-cleaner/vacuum-cleaner.py
+Icon=utilities-log-viewer
+Terminal=false
+Categories=System;Utility;
+StartupNotify=true
