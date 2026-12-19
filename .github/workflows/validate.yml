@@ -53,6 +53,11 @@ jobs:
       - name: IntegerOS Theme Studio syntax check
         run: python3 -m py_compile ./apps/theme-studio/integeros-theme-studio
 
+      - name: Vacuum Cleaner syntax check
+        run: |
+          python3 -m py_compile ./apps/vacuum-cleaner/vacuum-cleaner.py
+          bash -n ./scripts/install-vacuum-cleaner.sh
+
       - name: IntegerOS Quick Settings checks
         run: |
           python3 -m py_compile ./apps/quick-settings/integeros-quick-settings
