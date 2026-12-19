@@ -62,6 +62,24 @@ To undo InntegerOS changes, run `./scripts/restore-defaults.sh` or see [docs/rec
 
 The installer checks the distribution first, then asks before each step: package groups (required, diagnostics, KDE apps, developer tools), the Welcome Center, and the reversible desktop profile. It prints a summary of what was done, skipped, or failed. The Welcome Center can install the wallpaper and Konsole profile, and run a read-only game-readiness report. The report checks tools and graphics diagnostics already available on the system; it does not install anything or change settings.
 
+## Vacuum Cleaner
+
+Vacuum Cleaner is an early InntegerOS desktop utility for discovering oversized system and user logs. Version 0.1 is read-only: it scans log locations, shows large candidates, and can export a CSV report. It does not delete or modify files.
+
+Run it from the repository root:
+
+```bash
+python3 apps/vacuum-cleaner/vacuum-cleaner.py
+```
+
+To install a launcher for the current user:
+
+```bash
+bash scripts/install-vacuum-cleaner.sh
+```
+
+See [the Vacuum Cleaner design and safety notes](docs/vacuum-cleaner.md).
+
 ## InntegerOS Quick Settings
 
 Install the optional compact controls panel with `bash scripts/install-quick-settings.sh`. Search the application launcher for **InntegerOS Quick Settings**. It uses the existing NetworkManager, Bluetooth, audio, and power-profile services; missing tools are reported rather than installed automatically. See [Quick Settings documentation](docs/quick-settings.md).
